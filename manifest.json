@@ -1,0 +1,13 @@
+
+{
+  "name": "FRUIT MERGE FACTORY",
+  "short_name": "FRUIT MERGE",
+  "description": "Stylish incremental fruit merge game",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101827",
+  "theme_color": "#101827",
+  "icons": []
+}
