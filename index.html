@@ -70,7 +70,7 @@ button.gold{background:var(--gold);border:0;color:#20180b}
 <div id="app">
 <header>
  <div class="logo">FRUIT MERGE</div>
- <div class="version">FACTORY / v2.0</div>
+ <div class="version">FACTORY / v3.0</div>
 </header>
 
 <div class="stats">
@@ -100,7 +100,7 @@ button.gold{background:var(--gold);border:0;color:#20180b}
 </section>
 
 <section class="view" id="fruitView">
- <div class="viewTitle">✦ FRUIT COLLECTION / 25 LEVELS</div>
+ <div class="viewTitle">✦ FRUIT COLLECTION / 50 LEVELS</div>
  <div id="fruitGrid"></div>
  <div class="muted" id="collectionText" style="text-align:center;padding-top:5px"></div>
 </section>
@@ -120,8 +120,8 @@ button.gold{background:var(--gold);border:0;color:#20180b}
  </div>
  <div class="prestigeBox">
   <h3>PERMANENT START LEVEL</h3>
-  <p>永久ポイント5個で初期果実レベルを上げます。低レベルの果実は削除されます。</p>
-  <button id="pstartBtn">初期レベル強化 / 5 💎</button>
+  <p>永久ポイントで初期果実レベルを上げます。購入するほど必要ポイントが増えます。</p>
+  <button id="pstartBtn">初期レベル強化</button>
  </div>
 </section>
 </div>
@@ -137,287 +137,591 @@ button.gold{background:var(--gold);border:0;color:#20180b}
 <script>
 (()=>{
 "use strict";
+
 const $=id=>document.getElementById(id);
+
 const fruits=[
 "🍒","🍓","🍇","🍊","🍎",
 "🍐","🍑","🍈","🍉","🍍",
 "🥥","🐉","⭐","🌟","💎",
 "🍋","🍌","🫐","🥝","🍏",
-"🍅","🍆","🌺","👑","🌌"
+"🍅","🍆","🌺","👑","🌌",
+"🍄","🌵","🌻","🌈","🔮",
+"🧊","🔥","🌋","🪐","🌙",
+"☀️","⚡","🧬","🌀","🛸",
+"👾","🤖","🏰","🧿","🪷",
+"🦄","🐲","🧚","🌠","🌌"
 ];
+
 const names=[
 "さくらんぼ","いちご","ぶどう","みかん","りんご",
 "なし","もも","メロン","スイカ","パイナップル",
 "ココナッツ","ドラゴンフルーツ","スター","ゴールド","宝石",
 "レモン","バナナ","ブルーベリー","キウイ","青りんご",
-"トマト","ナス","フラワー","クラウン","コズミック"
+"トマト","ナス","フラワー","クラウン","コズミック",
+"きのこ","サボテン","ひまわり","虹","魔法の玉",
+"氷晶","炎","火山","惑星","月",
+"太陽","雷","DNA","時空","UFO",
+"宇宙生命体","ロボット","天空城","魔除けの宝石","神秘の蓮",
+"ユニコーン","神龍","妖精","流星","銀河"
 ];
-const baseR=[15,18,21,24,27,30,33,36,40,44,48,52,56,60,64,68,72,76,80,84,88,92,96,100,104];
-const $canvas=$("arena"),ctx=$canvas.getContext("2d");
+
+// 50段階分の果実サイズ
+const baseR=Array.from({length:50},(_,i)=>Math.min(104,15+i*1.82));
+
+const $canvas=$("arena");
+const ctx=$canvas.getContext("2d");
 const W=400,H=600;
+const MAX_LEVEL=49;
+
 let balls=[],coins=0,merges=0,best=0,prestige=0;
 let mult=1,start=0,bonus=0,shrink=0;
 let autoOwned=false,autoOn=false,autoLevel=0;
 let pmult=0,pstart=0,next=0,aim=200;
-let costs={mult:100,start:250,bonus:150,shrink:500,auto:300,speed:600};
+
+// 通常アップグレードの初期費用
+let costs={
+ mult:100,
+ start:1000,
+ bonus:150,
+ shrink:500,
+ auto:300,
+ speed:600
+};
+
 let lastAuto=0,lastTime=Date.now(),lastSave=Date.now();
 let noticeTimer=0;
+
 const say=s=>{$("notice").textContent=s};
 const fmt=n=>Math.floor(n).toLocaleString("ja-JP");
-const radius=l=>Math.max(9,baseR[Math.min(24,l)]*Math.pow(.92,shrink));
-const emoji=l=>fruits[Math.min(24,l)];
+
+const radius=l=>Math.max(9,baseR[Math.min(MAX_LEVEL,l)]*Math.pow(.92,shrink));
+const emoji=l=>fruits[Math.min(MAX_LEVEL,l)];
 const factor=()=>mult*(1+prestige*.25)*(1+pmult*.5);
 const autoInterval=()=>Math.max(1.2,5*Math.pow(.82,autoLevel));
-const randStart=()=>Math.min(24,start+Math.floor(Math.random()*2));
+
+// 転生ポイントによる初期レベル強化の費用
+// 初回10ポイント、購入ごとに5ポイント増加
+const pstartCost=()=>10+pstart*5;
+
+const randStart=()=>Math.min(MAX_LEVEL,start+Math.floor(Math.random()*2));
 
 function choose(){next=randStart()}
-function makeBall(x,y,l,vx=0,vy=0){return{x,y,l,r:radius(l),vx,vy}}
+
+function makeBall(x,y,l,vx=0,vy=0){
+ return{x,y,l,r:radius(l),vx,vy};
+}
+
 function drop(x){
- if(balls.length>=130){say("FRUIT LIMIT REACHED");return false}
+ if(balls.length>=130){
+  say("FRUIT LIMIT REACHED");
+  return false;
+ }
  const l=next,r=radius(l);
  x=Math.max(r+5,Math.min(W-r-5,x));
  balls.push(makeBall(x,48,l,0,0));
- choose();return true;
+ choose();
+ return true;
 }
+
 function reward(l){
  return Math.max(1,Math.floor(Math.pow(2,l+1)*factor()+bonus));
 }
+
 function merge(a,b){
- const l=Math.min(24,a.l+1);
+ const l=Math.min(MAX_LEVEL,a.l+1);
  const earned=reward(a.l);
- coins+=earned;merges++;best=Math.max(best,l);
+ coins+=earned;
+ merges++;
+ best=Math.max(best,l);
  balls.push(makeBall((a.x+b.x)/2,(a.y+b.y)/2,l,0,-2));
  say(emoji(l)+" "+names[l]+" 合成！ +"+fmt(earned)+" COINS");
 }
+
 function gainPoints(){
  return best>=8?Math.max(1,Math.floor((best-7)*2+merges/100)):0;
 }
+
 function renderStats(){
  $("coins").textContent=fmt(coins);
  $("prestige").textContent=fmt(prestige);
- $("best").textContent=emoji(best)+" Lv."+ (best+1);
+ $("best").textContent=emoji(best)+" Lv."+(best+1);
  $("mergeCount").textContent=fmt(merges)+" MERGES";
  $("gainText").textContent=gainPoints()+" 💎";
  $("rebirthBtn").disabled=best<8;
  $("pmultBtn").disabled=prestige<5;
- $("pstartBtn").disabled=prestige<5||pstart>=20;
+ $("pstartBtn").disabled=prestige<pstartCost()||pstart>=MAX_LEVEL;
+ $("pstartBtn").textContent=
+  pstart>=MAX_LEVEL
+  ?"初期レベル MAX"
+  :"初期レベル強化 / "+pstartCost()+" 💎";
  $("autoBtn").textContent=autoOn?"AUTO: ON":"AUTO: OFF";
  $("autoBtn").classList.toggle("gold",autoOn);
  renderUpgrades();
  renderFruits();
 }
+
 function renderUpgrades(){
  const items=[
- {id:"auto",name:"🤖 自動投入",detail:autoOwned?"購入済み / 自動投入を切替":"購入すると果実を自動投入",price:costs.auto,owned:autoOwned},
- {id:"speed",name:"⚡ 投入速度",detail:"投入間隔 "+autoInterval().toFixed(1)+" 秒",price:costs.speed,owned:autoLevel>=10,max:autoLevel>=10},
- {id:"mult",name:"💰 コイン倍率",detail:"現在 ×"+mult,price:costs.mult},
- {id:"start",name:"🍇 初期レベル",detail:"現在 Lv."+(start+1),price:costs.start,max:start>=20},
- {id:"bonus",name:"✨ 合成ボーナス",detail:"追加コイン +"+bonus,price:costs.bonus},
- {id:"shrink",name:"🔍 果実縮小",detail:"縮小強化 "+shrink+"/8",price:costs.shrink,max:shrink>=8}
+  {id:"auto",name:"🤖 自動投入",detail:autoOwned?"購入済み / 自動投入を切替":"購入すると果実を自動投入",price:costs.auto,owned:autoOwned},
+  {id:"speed",name:"⚡ 投入速度",detail:"投入間隔 "+autoInterval().toFixed(1)+" 秒",price:costs.speed,owned:autoLevel>=10,max:autoLevel>=10},
+  {id:"mult",name:"💰 コイン倍率",detail:"現在 ×"+mult,price:costs.mult},
+  {id:"start",name:"🍇 初期レベル",detail:"現在 Lv."+(start+1)+" / 最大 Lv.50",price:costs.start,max:start>=MAX_LEVEL},
+  {id:"bonus",name:"✨ 合成ボーナス",detail:"追加コイン +"+bonus,price:costs.bonus},
+  {id:"shrink",name:"🔍 果実縮小",detail:"縮小強化 "+shrink+"/8",price:costs.shrink,max:shrink>=8}
  ];
+
  $("upgradeCards").innerHTML=items.map(x=>
  `<button class="upcard" data-up="${x.id}" ${x.max||(!x.owned&&coins<x.price)?"disabled":""}>
- <strong>${x.name}</strong><span class="detail">${x.detail}</span>
- <span class="price">${x.owned?"OWNED":x.max?"MAX":fmt(x.price)+" 🪙"}</span></button>`
+ <strong>${x.name}</strong>
+ <span class="detail">${x.detail}</span>
+ <span class="price">${x.owned?"OWNED":x.max?"MAX":fmt(x.price)+" 🪙"}</span>
+ </button>`
  ).join("");
 }
+
 function renderFruits(){
  $("fruitGrid").innerHTML=fruits.map((f,i)=>{
- const unlocked=best>=i;
- return `<div class="fruitCell ${unlocked?"":"locked"}"><span class="fruit">${unlocked?f:"🔒"}</span><small>Lv.${i+1}</small></div>`;
+  const unlocked=best>=i;
+  return `<div class="fruitCell ${unlocked?"":"locked"}">
+   <span class="fruit">${unlocked?f:"🔒"}</span>
+   <small>Lv.${i+1}</small>
+  </div>`;
  }).join("");
- $("collectionText").textContent="UNLOCKED "+(best+1)+"/25";
+
+ $("collectionText").textContent="UNLOCKED "+Math.min(50,best+1)+"/50";
 }
+
 function buy(id){
- if(id==="auto"&&autoOwned){say("AUTO投入はGAME画面で切替できます");return}
+ if(id==="auto"&&autoOwned){
+  say("AUTO投入はGAME画面で切替できます");
+  return;
+ }
  if(id==="speed"&&autoLevel>=10)return;
- if(id==="start"&&start>=20)return;
+ if(id==="start"&&start>=MAX_LEVEL)return;
  if(id==="shrink"&&shrink>=8)return;
+
  const price=costs[id];
- if(coins<price){say("COINS NOT ENOUGH");return}
+ if(coins<price){
+  say("COINS NOT ENOUGH");
+  return;
+ }
+
  coins-=price;
- if(id==="auto"){autoOwned=true;autoOn=true;lastAuto=Date.now();say("AUTO DROP UNLOCKED!")}
- if(id==="speed"){autoLevel++;costs.speed=Math.floor(costs.speed*1.75);say("AUTO SPEED UP!")}
- if(id==="mult"){mult++;costs.mult=Math.floor(costs.mult*1.8)}
- if(id==="start"){start++;balls=balls.filter(b=>b.l>=start);say("LOW LEVEL FRUITS REMOVED")}
- if(id==="bonus"){bonus+=5;costs.bonus=Math.floor(costs.bonus*1.8)}
- if(id==="shrink"){shrink++;balls.forEach(b=>b.r=radius(b.l));costs.shrink=Math.floor(costs.shrink*2)}
- renderStats();save();
+
+ if(id==="auto"){
+  autoOwned=true;
+  autoOn=true;
+  lastAuto=Date.now();
+  say("AUTO DROP UNLOCKED!");
+ }
+
+ if(id==="speed"){
+  autoLevel++;
+  costs.speed=Math.floor(costs.speed*1.75);
+  say("AUTO SPEED UP!");
+ }
+
+ if(id==="mult"){
+  mult++;
+  costs.mult=Math.floor(costs.mult*1.8);
+ }
+
+ if(id==="start"){
+  start++;
+  balls=balls.filter(b=>b.l>=start);
+  // 次回以降の初期レベル強化費用を約2.2倍にする
+  costs.start=Math.floor(costs.start*2.2);
+  say("START LEVEL UP! / Lv."+(start+1));
+ }
+
+ if(id==="bonus"){
+  bonus+=5;
+  costs.bonus=Math.floor(costs.bonus*1.8);
+ }
+
+ if(id==="shrink"){
+  shrink++;
+  balls.forEach(b=>b.r=radius(b.l));
+  costs.shrink=Math.floor(costs.shrink*2);
+ }
+
+ renderStats();
+ save();
 }
+
 $("upgradeCards").addEventListener("click",e=>{
- const b=e.target.closest("[data-up]");if(b)buy(b.dataset.up);
+ const b=e.target.closest("[data-up]");
+ if(b)buy(b.dataset.up);
 });
+
 $("autoBtn").onclick=()=>{
- if(!autoOwned){say("FIRST BUY AUTO DROP IN UPGRADES");return}
- autoOn=!autoOn;lastAuto=Date.now();renderStats();save();
+ if(!autoOwned){
+  say("FIRST BUY AUTO DROP IN UPGRADES");
+  return;
+ }
+ autoOn=!autoOn;
+ lastAuto=Date.now();
+ renderStats();
+ save();
 };
-$("dropBtn").onclick=()=>{if(drop(aim)){renderStats()}};
+
+$("dropBtn").onclick=()=>{
+ if(drop(aim))renderStats();
+};
+
 $("rebirthBtn").onclick=()=>{
- const gain=gainPoints();if(!gain)return;
+ const gain=gainPoints();
+ if(!gain)return;
+
  if(!confirm(gain+"永久ポイントを獲得して転生しますか？"))return;
- prestige+=gain;coins=0;merges=0;best=0;balls=[];
- mult=1;start=pstart;bonus=0;shrink=0;
- autoOwned=false;autoOn=false;autoLevel=0;
- costs={mult:100,start:250,bonus:150,shrink:500,auto:300,speed:600};
- choose();renderStats();save();say("REBIRTH COMPLETE!");
+
+ prestige+=gain;
+ coins=0;
+ merges=0;
+ best=0;
+ balls=[];
+
+ mult=1;
+ start=pstart;
+ bonus=0;
+ shrink=0;
+
+ autoOwned=false;
+ autoOn=false;
+ autoLevel=0;
+
+ // 転生後も通常初期レベル強化の費用を高く設定
+ costs={
+  mult:100,
+  start:1000,
+  bonus:150,
+  shrink:500,
+  auto:300,
+  speed:600
+ };
+
+ choose();
+ renderStats();
+ save();
+ say("REBIRTH COMPLETE!");
 };
+
 $("pmultBtn").onclick=()=>{
- if(prestige<5)return;prestige-=5;pmult++;renderStats();save();
+ if(prestige<5)return;
+ prestige-=5;
+ pmult++;
+ renderStats();
+ save();
 };
+
 $("pstartBtn").onclick=()=>{
- if(prestige<5||pstart>=20)return;
- prestige-=5;pstart++;start=pstart;
+ const price=pstartCost();
+
+ if(prestige<price||pstart>=MAX_LEVEL)return;
+
+ prestige-=price;
+ pstart++;
+ start=pstart;
+
  balls=balls.filter(b=>b.l>=start);
- renderStats();save();say("PERMANENT START LEVEL UP!");
+
+ renderStats();
+ save();
+ say("PERMANENT START LEVEL UP!");
 };
 
 function switchTab(tab){
  document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
- document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));
+ document.querySelectorAll(".nav button").forEach(b=>
+  b.classList.toggle("active",b.dataset.tab===tab)
+ );
  $(tab+"View").classList.add("active");
  if(tab==="game")resizeCanvas();
 }
-document.querySelectorAll(".nav button").forEach(b=>b.addEventListener("click",()=>switchTab(b.dataset.tab)));
+
+document.querySelectorAll(".nav button").forEach(b=>
+ b.addEventListener("click",()=>switchTab(b.dataset.tab))
+);
 
 function resizeCanvas(){
  const rect=$canvas.getBoundingClientRect();
  if(!rect.width||!rect.height)return;
+
  const dpr=Math.min(2,window.devicePixelRatio||1);
  $canvas.width=Math.round(rect.width*dpr);
  $canvas.height=Math.round(rect.height*dpr);
  ctx.setTransform($canvas.width/W,0,0,$canvas.height/H,0,0);
 }
+
 window.addEventListener("resize",resizeCanvas);
-if(window.ResizeObserver)new ResizeObserver(resizeCanvas).observe($canvas);
+
+if(window.ResizeObserver){
+ new ResizeObserver(resizeCanvas).observe($canvas);
+}
 
 function pointerX(e){
  const r=$canvas.getBoundingClientRect();
  return Math.max(10,Math.min(W-10,(e.clientX-r.left)/r.width*W));
 }
-$canvas.addEventListener("pointermove",e=>{aim=pointerX(e)});
+
+$canvas.addEventListener("pointermove",e=>{
+ aim=pointerX(e);
+});
+
 $canvas.addEventListener("pointerdown",e=>{
- e.preventDefault();aim=pointerX(e);
+ e.preventDefault();
+ aim=pointerX(e);
  if(drop(aim))renderStats();
 });
 
 function physics(dt){
  const step=Math.min(dt,.04)*60;
+
  for(const b of balls){
- b.vy=Math.min(12,b.vy+.20*step);
- b.x+=b.vx*step;b.y+=b.vy*step;
- if(b.x<b.r+4){b.x=b.r+4;b.vx=Math.abs(b.vx)*.35}
- if(b.x>W-b.r-4){b.x=W-b.r-4;b.vx=-Math.abs(b.vx)*.35}
- if(b.y>H-b.r-4){
- b.y=H-b.r-4;
- b.vy=Math.abs(b.vy)<.8?0:-b.vy*.2;
- b.vx*=.96;
+  b.vy=Math.min(12,b.vy+.20*step);
+  b.x+=b.vx*step;
+  b.y+=b.vy*step;
+
+  if(b.x<b.r+4){
+   b.x=b.r+4;
+   b.vx=Math.abs(b.vx)*.35;
+  }
+
+  if(b.x>W-b.r-4){
+   b.x=W-b.r-4;
+   b.vx=-Math.abs(b.vx)*.35;
+  }
+
+  if(b.y>H-b.r-4){
+   b.y=H-b.r-4;
+   b.vy=Math.abs(b.vy)<.8?0:-b.vy*.2;
+   b.vx*=.96;
+  }
  }
- }
- const gone=new Set();let created=0;
+
+ const gone=new Set();
+ let created=0;
+
  for(let i=0;i<balls.length;i++){
- const a=balls[i];if(gone.has(a))continue;
- for(let j=i+1;j<balls.length;j++){
- const b=balls[j];if(gone.has(b))continue;
- let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),min=a.r+b.r;
- if(d>=min||d===0)continue;
- if(a.l===b.l&&created<5){
- gone.add(a);gone.add(b);merge(a,b);created++;break;
+  const a=balls[i];
+  if(gone.has(a))continue;
+
+  for(let j=i+1;j<balls.length;j++){
+   const b=balls[j];
+   if(gone.has(b))continue;
+
+   let dx=b.x-a.x;
+   let dy=b.y-a.y;
+   let d=Math.hypot(dx,dy);
+   let min=a.r+b.r;
+
+   if(d>=min||d===0)continue;
+
+   if(a.l===b.l&&created<5){
+    gone.add(a);
+    gone.add(b);
+    merge(a,b);
+    created++;
+    break;
+   }
+
+   const nx=dx/d;
+   const ny=dy/d;
+   const over=(min-d)/2;
+
+   a.x-=nx*over;
+   a.y-=ny*over;
+   b.x+=nx*over;
+   b.y+=ny*over;
+
+   const rel=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
+
+   if(rel<0){
+    a.vx+=rel*.3*nx;
+    a.vy+=rel*.3*ny;
+    b.vx-=rel*.3*nx;
+    b.vy-=rel*.3*ny;
+   }
+  }
  }
- const nx=dx/d,ny=dy/d,over=(min-d)/2;
- a.x-=nx*over;a.y-=ny*over;b.x+=nx*over;b.y+=ny*over;
- const rel=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
- if(rel<0){
- a.vx+=rel*.3*nx;a.vy+=rel*.3*ny;
- b.vx-=rel*.3*nx;b.vy-=rel*.3*ny;
- }
- }
- }
+
  if(gone.size)balls=balls.filter(b=>!gone.has(b));
 }
+
 function draw(){
  ctx.clearRect(0,0,W,H);
+
  const g=ctx.createLinearGradient(0,0,0,H);
- g.addColorStop(0,"#283951");g.addColorStop(1,"#121d30");
- ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
- ctx.strokeStyle="#d6a84b";ctx.lineWidth=5;
- ctx.beginPath();ctx.moveTo(3,0);ctx.lineTo(3,H);ctx.lineTo(W-3,H);ctx.lineTo(W-3,0);ctx.stroke();
- ctx.setLineDash([5,7]);ctx.strokeStyle="#68778e";
- ctx.beginPath();ctx.moveTo(8,75);ctx.lineTo(W-8,75);ctx.stroke();ctx.setLineDash([]);
- ctx.fillStyle="#aab7c9";ctx.font="11px sans-serif";ctx.textAlign="center";
+ g.addColorStop(0,"#283951");
+ g.addColorStop(1,"#121d30");
+ ctx.fillStyle=g;
+ ctx.fillRect(0,0,W,H);
+
+ ctx.strokeStyle="#d6a84b";
+ ctx.lineWidth=5;
+ ctx.beginPath();
+ ctx.moveTo(3,0);
+ ctx.lineTo(3,H);
+ ctx.lineTo(W-3,H);
+ ctx.lineTo(W-3,0);
+ ctx.stroke();
+
+ ctx.setLineDash([5,7]);
+ ctx.strokeStyle="#68778e";
+ ctx.beginPath();
+ ctx.moveTo(8,75);
+ ctx.lineTo(W-8,75);
+ ctx.stroke();
+ ctx.setLineDash([]);
+
+ ctx.fillStyle="#aab7c9";
+ ctx.font="11px sans-serif";
+ ctx.textAlign="center";
  ctx.fillText("NEXT "+emoji(next),W/2,28);
+
  for(const b of balls){
- ctx.fillStyle="rgba(0,0,0,.22)";
- ctx.beginPath();ctx.ellipse(b.x+2,b.y+b.r*.7,b.r*.8,b.r*.3,0,0,Math.PI*2);ctx.fill();
- ctx.textAlign="center";ctx.textBaseline="middle";
- ctx.font=Math.max(15,b.r*1.65)+"px serif";
- ctx.fillText(emoji(b.l),b.x,b.y);
+  ctx.fillStyle="rgba(0,0,0,.22)";
+  ctx.beginPath();
+  ctx.ellipse(b.x+2,b.y+b.r*.7,b.r*.8,b.r*.3,0,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
+  ctx.font=Math.max(15,b.r*1.65)+"px serif";
+  ctx.fillText(emoji(b.l),b.x,b.y);
  }
- ctx.fillStyle="#9cabc0";ctx.font="10px sans-serif";
+
+ ctx.fillStyle="#9cabc0";
+ ctx.font="10px sans-serif";
  ctx.fillText(autoOn?"AUTO DROP ACTIVE":"TAP TO DROP FRUIT",W/2,H-12);
 }
+
 function save(){
  try{
- localStorage.setItem("fruitmerge_save",JSON.stringify({
- version:2,balls,coins,merges,best,prestige,mult,start,bonus,shrink,
- autoOwned,autoOn,autoLevel,pmult,pstart,costs,
- lastSave:Date.now()
- }));
- }catch(e){say("SAVE ERROR")}
+  localStorage.setItem("fruitmerge_save",JSON.stringify({
+   version:3,
+   balls,coins,merges,best,prestige,
+   mult,start,bonus,shrink,
+   autoOwned,autoOn,autoLevel,
+   pmult,pstart,costs,
+   lastSave:Date.now()
+  }));
+ }catch(e){
+  say("SAVE ERROR");
+ }
 }
+
 function load(){
  try{
- const s=JSON.parse(localStorage.getItem("fruitmerge_save"));
- if(!s)return;
- for(const k of ["balls","coins","merges","best","prestige","mult","start","bonus","shrink","pmult","pstart"])
- if(s[k]!==undefined) {
- if(k==="balls")balls=s.balls;
- else if(k==="coins")coins=s.coins;
- else if(k==="merges")merges=s.merges;
- else if(k==="best")best=s.best;
- else if(k==="prestige")prestige=s.prestige;
- else if(k==="mult")mult=s.mult;
- else if(k==="start")start=s.start;
- else if(k==="bonus")bonus=s.bonus;
- else if(k==="shrink")shrink=s.shrink;
- else if(k==="pmult")pmult=s.pmult;
- else if(k==="pstart")pstart=s.pstart;
+  const s=JSON.parse(localStorage.getItem("fruitmerge_save"));
+  if(!s)return;
+
+  for(const k of [
+   "coins","merges","best","prestige",
+   "mult","start","bonus","shrink","pmult","pstart"
+  ]){
+   if(s[k]!==undefined){
+    if(k==="coins")coins=s.coins;
+    else if(k==="merges")merges=s.merges;
+    else if(k==="best")best=s.best;
+    else if(k==="prestige")prestige=s.prestige;
+    else if(k==="mult")mult=s.mult;
+    else if(k==="start")start=s.start;
+    else if(k==="bonus")bonus=s.bonus;
+    else if(k==="shrink")shrink=s.shrink;
+    else if(k==="pmult")pmult=s.pmult;
+    else if(k==="pstart")pstart=s.pstart;
+   }
+  }
+
+  // 以前のセーブデータも読み込めるようにする
+  balls=Array.isArray(s.balls)?s.balls:[];
+  balls=balls
+   .filter(b=>b&&Number.isFinite(b.l))
+   .map(b=>({
+    x:Number(b.x)||W/2,
+    y:Number(b.y)||48,
+    l:Math.max(0,Math.min(MAX_LEVEL,Math.floor(b.l))),
+    r:radius(Math.max(0,Math.min(MAX_LEVEL,Math.floor(b.l)))),
+    vx:Number(b.vx)||0,
+    vy:Number(b.vy)||0
+   }));
+
+  best=Math.max(0,Math.min(MAX_LEVEL,Math.floor(best)));
+  start=Math.max(0,Math.min(MAX_LEVEL,Math.floor(start)));
+  pstart=Math.max(0,Math.min(MAX_LEVEL,Math.floor(pstart)));
+
+  autoOwned=!!s.autoOwned;
+  autoOn=!!s.autoOn;
+  autoLevel=s.autoLevel||0;
+
+  if(s.costs)costs={...costs,...s.costs};
+
+  // 古い250コイン設定を新しい価格に補正
+  costs.start=Math.max(1000,Number(costs.start)||1000);
+
+  if(s.lastSave&&Date.now()-s.lastSave<7*24*3600*1000){
+   const elapsed=Math.min(8*3600,(Date.now()-s.lastSave)/1000);
+
+   if(elapsed>30&&s.autoOwned&&s.autoOn){
+    const count=Math.min(100,Math.floor(elapsed/autoInterval()));
+    coins+=count*2;
+    say("WELCOME BACK! OFFLINE +"+fmt(count*2)+" COINS");
+   }
+  }
+
+ }catch(e){
+  say("SAVE LOAD ERROR");
  }
- autoOwned=!!s.autoOwned;autoOn=!!s.autoOn;autoLevel=s.autoLevel||0;
- if(s.costs)costs={...costs,...s.costs};
- if(s.lastSave&&Date.now()-s.lastSave<7*24*3600*1000){
- const elapsed=Math.min(8*3600,(Date.now()-s.lastSave)/1000);
- if(elapsed>30&&s.autoOwned&&s.autoOn){
- const count=Math.min(100,Math.floor(elapsed/autoInterval()));
- coins+=count*2;
- say("WELCOME BACK! OFFLINE +"+fmt(count*2)+" COINS");
- }
- }
- }catch(e){say("SAVE LOAD ERROR")}
 }
+
 let lastFrame=0,lastUI=0;
+
 function loop(t){
  if(!lastFrame)lastFrame=t;
- const dt=(t-lastFrame)/1000;lastFrame=t;
+
+ const dt=(t-lastFrame)/1000;
+ lastFrame=t;
+
  physics(dt);
+
  if(autoOwned&&autoOn&&Date.now()-lastAuto>=autoInterval()*1000){
- if(drop(W/2))lastAuto=Date.now();
- else lastAuto=Date.now();
+  if(drop(W/2))lastAuto=Date.now();
+  else lastAuto=Date.now();
  }
+
  draw();
- if(t-lastUI>400){renderStats();lastUI=t}
+
+ if(t-lastUI>400){
+  renderStats();
+  lastUI=t;
+ }
+
  requestAnimationFrame(loop);
 }
-load();choose();renderStats();
+
+load();
+choose();
+renderStats();
+
 setTimeout(resizeCanvas,100);
 setInterval(save,10000);
-document.addEventListener("visibilitychange",()=>{if(document.hidden)save()});
+
+document.addEventListener("visibilitychange",()=>{
+ if(document.hidden)save();
+});
+
 window.addEventListener("pagehide",save);
+
 if("serviceWorker" in navigator){
  window.addEventListener("load",()=>{
- navigator.serviceWorker.register("./service-worker.js").catch(e=>console.log(e));
+  navigator.serviceWorker.register("./service-worker.js").catch(e=>console.log(e));
  });
 }
+
 requestAnimationFrame(loop);
+
 })();
 </script>
 </body>
