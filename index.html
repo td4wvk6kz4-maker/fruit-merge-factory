@@ -438,6 +438,57 @@ $("pstartBtn").onclick=()=>{
  say("PERMANENT START LEVEL UP!");
 };
 
+$("resetBtn").onclick=()=>{
+  const first = confirm(
+    "本当にセーブデータをリセットしますか？"
+  );
+
+  if(!first)return;
+
+  const second = confirm(
+    "最終確認です。\nコイン・果物・アップグレード・転生ポイントがすべて消えます。本当によろしいですか？"
+  );
+
+  if(!second)return;
+
+  // セーブデータを削除
+  localStorage.removeItem("fruitmerge_save");
+
+  // ゲーム状態を初期化
+  balls=[];
+  coins=0;
+  merges=0;
+  best=0;
+  prestige=0;
+
+  mult=1;
+  start=0;
+  bonus=0;
+  shrink=0;
+
+  autoOwned=false;
+  autoOn=false;
+  autoLevel=0;
+
+  pmult=0;
+  pstart=0;
+
+  costs={
+    mult:100,
+    start:1000,
+    bonus:150,
+    shrink:500,
+    auto:300,
+    speed:600
+  };
+
+  choose();
+  renderStats();
+  save();
+
+  say("SAVE DATA RESET COMPLETE!");
+};
+ 
 function switchTab(tab){
  document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
  document.querySelectorAll(".nav button").forEach(b=>
