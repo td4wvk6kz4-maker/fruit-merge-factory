@@ -205,7 +205,7 @@ const fmt=n=>Math.floor(n).toLocaleString("ja-JP");
 const radius=l=>Math.max(9,baseR[Math.min(MAX_LEVEL,l)]*Math.pow(.92,shrink));
 const emoji=l=>fruits[Math.min(MAX_LEVEL,l)];
 const factor=()=>mult*(1+prestige*.25)*(1+pmult*.5);
-const autoInterval=()=>Math.max(1.2,5*Math.pow(.82,autoLevel));
+const autoInterval=()=>Math.max(0.2,5*Math.pow(.82,autoLevel));
 
 // 転生ポイントによる初期レベル強化の費用
 // 初回10ポイント、購入ごとに5ポイント増加
@@ -271,7 +271,7 @@ function renderStats(){
 function renderUpgrades(){
  const items=[
   {id:"auto",name:"🤖 自動投入",detail:autoOwned?"購入済み / 自動投入を切替":"購入すると果実を自動投入",price:costs.auto,owned:autoOwned},
-  {id:"speed",name:"⚡ 投入速度",detail:"投入間隔 "+autoInterval().toFixed(1)+" 秒",price:costs.speed,owned:autoLevel>=10,max:autoLevel>=10},
+  {id:"speed",name:"⚡ 投入速度",detail:"投入間隔 "+autoInterval().toFixed(1)+" 秒",price:costs.speed,owned:autoLevel>=17,max:autoLevel>=17},
   {id:"mult",name:"💰 コイン倍率",detail:"現在 ×"+mult,price:costs.mult},
   {id:"start",name:"🍇 初期レベル",detail:"現在 Lv."+(start+1)+" / 最大 Lv.50",price:costs.start,max:start>=MAX_LEVEL},
   {id:"bonus",name:"✨ 合成ボーナス",detail:"追加コイン +"+bonus,price:costs.bonus},
@@ -304,7 +304,7 @@ function buy(id){
   say("AUTO投入はGAME画面で切替できます");
   return;
  }
- if(id==="speed"&&autoLevel>=10)return;
+ if(id==="speed"&&autoLevel>=17)return;
  if(id==="start"&&start>=MAX_LEVEL)return;
  if(id==="shrink"&&shrink>=8)return;
 
